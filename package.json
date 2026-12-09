@@ -1,0 +1,16 @@
+{
+  "name": "formslug",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "Backend",
+    "Frontend"
+  ],
+  "scripts": {
+    "dev": "npm --prefix Frontend run build && node Backend/src/server.js",
+    "build:frontend": "npm --prefix Frontend run build",
+    "build": "npm --prefix Frontend run build",
+    "start": "node Backend/src/server.js",
+    "lint": "node --check Backend/src/server.js && node --check Backend/src/app.js && node -e \"require('./Backend/src/app')\""
+  }
+}

@@ -1,11 +1,136 @@
-<div align="center">
+# FormSlug
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+FormSlug is a form management application for creating projects and public forms, collecting responses, and managing those responses from a dashboard. The repository contains a React frontend and a Node.js REST API.
 
-  <h1>Built with AI Studio</h2>
+## Features
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- Register, sign in, manage account details, change passwords, and deactivate an account.
+- Organize forms in projects and publish them at public slug-based URLs.
+- Review, paginate, export, soft-delete, and restore form submissions.
+- Configure project webhooks with signed deliveries, delivery status, retries, and test events.
+- Send submission notifications by email.
+- Protect public submissions with validation and rate limiting.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Repository layout
 
-</div>
+```text
+Backend/
+  src/              Express API, routes, services, and configuration
+  src/prisma/       Prisma schema and database migrations
+  __tests__/        Jest and Supertest tests
+Frontend/
+  src/              React application and styles
+.github/workflows/  CI and deployment workflows
+```
+
+For component-specific details, see the [backend README](./Backend/README.mdand [frontend README](./Frontend/README.md).
+
+## Requirements
+
+- Node.js 20 or newer and npm
+- PostgreSQL
+- An Upstash Redis REST database (rate limiting and form lookup caching)
+- A Resend API key (submission notification email)
+
+The backend validates its environment configuration at startup. Configure all required backend values before starting it.
+
+## Local development
+
+### 1. Configure and start the backend
+
+In `Backend`, install dependencies:
+
+```bash
+cd Backend
+npm install
+```
+
+Create `Backend/.env` with your own credentials and settings:
+
+```dotenv
+NODE_ENV=development
+PORT=3000
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/formslug?schema=public
+JWT_ACCESS_SECRET=replace-with-a-random-secret-at-least-32-characters
+JWT_REFRESH_SECRET=replace-with-a-different-random-secret-at-least-32-characters
+JWT_ACCESS_EXPIRATION=15m
+JWT_REFRESH_EXPIRATION=7d
+RESEND_API_KEY=re_your_resend_key
+UPSTASH_REDIS_REST_URL=https://your-upstash-endpoint
+UPSTASH_REDIS_REST_TOKEN=your-upstash-token
+```
+
+Generate separate random JWT secrets; do not use the placeholders above as credentials. Keep `.env` files and real secrets out of version control. See the [backend environment documentation](./Backend/README.md#environment-configurationfor the full variable reference.
+
+Apply the database migrations, generate the Prisma client, and start the API:
+
+```bash
+npx prisma generate
+npm run migrate
+npm run dev
+```
+
+Run these commands from `Backend`. The API listens on port `3000` by default. Its OpenAPI documentation is available at `http://localhost:3000/api/docs`; the health endpoint is `http://localhost:3000/api/v1/health`.
+
+### 2. Start the frontend
+
+In a second terminal:
+
+```bash
+cd Frontend
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite (usually `http://localhost:5173`). During development, Vite proxies `/api` and `/f` requests to `http://localhost:3000`. To use another backend origin, set `VITE_BACKEND_URL` in `Frontend/.env`.
+
+For a deployed frontend, configure `VITE_API_BASE_URL` as the browser-accessible API base URL (defaults to `/api/v1`), and route `/api` and `/f` requests to the backend as required by your hosting setup.
+
+## Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string used by Prisma. |
+| `JWT_ACCESS_SECRET` | Yes | Access-token signing secret; use at least 32 characters. |
+| `JWT_REFRESH_SECRET` | Yes | Separate refresh-token signing secret; use at least 32 characters. |
+| `RESEND_API_KEY` | Yes | Resend credential for submission email notifications. |
+| `UPSTASH_REDIS_REST_URL` | Yes | Upstash Redis REST API URL. |
+| `UPSTASH_REDIS_REST_TOKEN` | Yes | Upstash Redis REST API token. |
+| `NODE_ENV` | No | Runtime environment; defaults to `development`. |
+| `PORT` | No | API listen port; defaults to `3000`. |
+| `JWT_ACCESS_EXPIRATION` | No | Access-token lifetime; defaults to `15m`. |
+| `JWT_REFRESH_EXPIRATION` | No | Refresh-token lifetime; defaults to `7d`. |
+| `VITE_BACKEND_URL` | No | Backend origin used by Vite's `/api` and `/f` development proxies. |
+| `VITE_API_BASE_URL` | No | Browser-accessible API base URL for the frontend; defaults to `/api/v1`. |
+
+## Tests and production build
+
+Run the backend tests from `Backend`:
+
+```bash
+npm test
+```
+
+Tests use `Backend/.env.test` and a dedicated disposable test database. Set its `DATABASE_URL` before running tests; test setup clears database records.
+
+Build the frontend from `Frontend`:
+
+```bash
+npm run build
+```
+
+The production frontend files are generated in `Frontend/dist`. Preview that build locally with `npm run preview`.
+
+## Database migrations
+
+Apply existing migrations with `npm run migrate` from `Backend`. To create and apply a migration while developing a schema change, run:
+
+```bash
+npm run migrate:dev -- --name describe_the_change
+```
+
+Check that `DATABASE_URL` points to the intended database before running migrations.
+
+## Deployment
+
+The GitHub Actions workflows run backend verification on pull requests to `main` and on pushes to `main`. The deployment workflow applies production database migrations and triggers the configured Render deployment after verification succeeds. The frontend includes Vercel rewrite configuration; adjust hosting routes and API URLs for your own deployment environment.

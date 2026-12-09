@@ -1,0 +1,189 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+// ------ Enum ------ 
+
+enum FormFieldType {
+    TEXT
+    TEXTAREA
+    EMAIL
+    SELECT
+    CHECKBOX
+}
+
+enum NotificationStatus {
+    PENDING
+    SENT
+    FAILED
+}
+
+enum WebhookDeliveryStatus {
+    PENDING
+    SENDING
+    SENT
+    FAILED
+}
+
+// ------ Models ------ 
+
+model User {
+    id                 String    @id @default(uuid())
+    email              String    @unique
+    password_hash      String
+    name               String
+    created_at         DateTime  @default(now())
+    updated_at         DateTime  @updatedAt
+    deleted_at         DateTime?
+    scheduled_purge_at DateTime?
+
+    project       Project[]
+    refreshTokens RefreshToken[]
+    auditLogs     AuditLog[]
+}
+
+model RefreshToken {
+    id         String    @id @default(uuid())
+    user_id    String
+    token_hash String
+    expires_at DateTime
+    revoked_at DateTime?
+    created_at DateTime  @default(now())
+
+    user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+    @@index([user_id, expires_at, revoked_at])
+}
+
+model Project {
+    id         String    @id @default(uuid())
+    user_id    String
+    name       String
+    created_at DateTime  @default(now())
+    updated_at DateTime  @updatedAt
+    deleted_at DateTime?
+
+    user             User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    form             Form[]
+    webhookEndpoints WebhookEndpoint[]
+}
+
+model Form {
+    id                 String    @id @default(uuid())
+    project_id         String
+    name               String
+    slug               String    @unique
+    api_key            String    @unique
+    config             Json
+    notification_email String?
+    is_active          Boolean   @default(true)
+    deleted_at         DateTime?
+    created_at         DateTime  @default(now())
+    updated_at         DateTime  @updatedAt
+
+    project    Project      @relation(fields: [project_id], references: [id], onDelete: Restrict)
+    formFields FormField[]
+    submission Submission[]
+
+    @@index([project_id, created_at])
+}
+
+model FormField {
+    id          String    @id @default(uuid())
+    form_id     String
+    key         String
+    type        FormFieldType
+    label       String
+    required    Boolean   @default(false)
+    options     Json?
+    placeholder String?
+    position    Int       @default(0)
+    deleted_at  DateTime?
+    created_at  DateTime  @default(now())
+    updated_at  DateTime  @updatedAt
+
+    form Form @relation(fields: [form_id], references: [id], onDelete: Cascade)
+
+    @@unique([form_id, key])
+    @@index([form_id, position])
+}
+
+model Submission {
+    id         String    @id @default(uuid())
+    form_id    String
+    data       Json
+    ip_address String
+    user_agent String
+    deleted_at DateTime?
+    created_at DateTime  @default(now())
+    updated_at DateTime  @updatedAt
+
+    form             Form              @relation(fields: [form_id], references: [id], onDelete: Restrict)
+    notificationLogs NotificationLog[]
+
+    @@index([form_id, created_at(sort: Desc)])
+    @@index([form_id, deleted_at])
+}
+
+model NotificationLog {
+    id            String             @id @default(uuid())
+    submission_id String
+    type          String
+    status        NotificationStatus @default(PENDING)
+    attempts      Int                @default(0)
+    last_error    String?
+    created_at    DateTime           @default(now())
+    sent_at       DateTime?
+
+    submission Submission @relation(fields: [submission_id], references: [id], onDelete: Cascade)
+
+    @@index([submission_id])
+}
+
+model WebhookEndpoint {
+    id         String   @id @default(uuid())
+    project_id String
+    url        String
+    secret     String
+    events     String[] @default(["submission.created"])
+    is_active  Boolean  @default(true)
+    created_at DateTime @default(now())
+
+    project         Project           @relation(fields: [project_id], references: [id], onDelete: Restrict)
+    webhookDelivery WebhookDelivery[]
+}
+
+model WebhookDelivery {
+    id                   String                @id @default(uuid())
+    webhook_endpoint_id  String
+    event_type           String
+    payload              Json
+    status               WebhookDeliveryStatus @default(PENDING)
+    attempts             Int                   @default(0)
+    response_status_code Int?
+    created_at           DateTime              @default(now())
+    updated_at           DateTime              @default(now()) @updatedAt
+    delivered_at         DateTime?
+
+    webhookEndpoint WebhookEndpoint? @relation(fields: [webhook_endpoint_id], references: [id], onDelete: Cascade)
+
+    @@index([status, created_at])
+    @@index([status, updated_at])
+}
+
+model AuditLog {
+    id         String   @id @default(uuid())
+    user_id    String?
+    action     String
+    metadata   Json
+    ip_address String
+    created_at DateTime @default(now())
+
+    user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+    @@index([user_id, created_at])
+}
